@@ -17,12 +17,14 @@
 #>
 param(
   [string]$Target = (Join-Path $PSScriptRoot 'dist\Overture-Vivaldi'),
-  [switch]$FromOpera # personal builds only: puts this PC's Opera workspace names and artwork into the build
+  [switch]$FromOpera, # personal builds only: puts this PC's Opera workspace names and artwork into the build
+  [switch]$Snapshot   # Vivaldi's next version (snapshot channel), to test Overture before it reaches stable
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # Invoke-WebRequest is very slow with the progress bar on PS 5.1
 
-$feed = [xml](Invoke-WebRequest 'https://update.vivaldi.com/update/1.0/public/appcast.x64.xml' -UseBasicParsing).Content
+$feedUrl = if ($Snapshot) { 'https://update.vivaldi.com/update/1.0/win/appcast.x64.xml' } else { 'https://update.vivaldi.com/update/1.0/public/appcast.x64.xml' }
+$feed = [xml](Invoke-WebRequest $feedUrl -UseBasicParsing).Content
 $enc = $feed.rss.channel.item.enclosure | Select-Object -First 1   # full installer, not a delta
 $url = $enc.url
 if ($url -notmatch '^https://downloads\.vivaldi\.com/') { throw "Unexpected download host: $url" }

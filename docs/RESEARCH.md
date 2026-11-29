@@ -48,6 +48,8 @@ No time-based rule appeared within these runs of seconds.
 | Collapsed pills left dead space and squeezed tabs | Tabs were shifted with CSS after Vivaldi had sized them | Replace the result of `createFlexBoxLayout`, and `getTabListWidth` for the "+" position [source, test] |
 | Islands were uncoloured or split by Alt+T | `tab.groupId` is often -1 for Vivaldi stacks [test] | Use `vivExtData.group` and `tabsPrivate` only |
 | Every tab switch scrolled the page to the top | Vivaldi activates on press, so on click every tab looks "already active" | Decide on pointerdown |
+| Overture vanished after a Vivaldi update | Each update installs into a new `Application\<version>` folder without the mod, while Overture's settings stay [test] | `-AutoRepatch` task, every 5 minutes and at logon, writes only when a folder lacks the mod |
+| The re-patch task did nothing | Windows PowerShell started by the task couldn't load `Get-FileHash` [test] | Byte comparison in .NET |
 | A fresh install had no islands, other theme and toolbar | Vivaldi's welcome wizard writes `stacking.mode`, toolbars, theme and panels after a mod set them [test] | Wait until the active tab is no longer the welcome page, then apply and restart |
 | Self-restart did nothing | `runtimePrivate.restart()` is silently blocked by the "confirm exit" settings [test] | Off for the restart, restored at the next start |
 | Laggy tab bar | `> :has(.tab.active) + * .tab::before` and two similar selectors restyled every tab on each hover and switch [test] | `overture.js` marks those tabs with `data-ovt-nosep` |
@@ -106,6 +108,12 @@ Style work per action with 120 tabs, compared with plain Vivaldi on the same pro
 Over Remote Desktop the test PC delivered a frame every 31 ms (32 fps), also when idle.
 
 Workspaces share cookies and localStorage, a private window doesn't [test].
+
+## Vivaldi 8.4 snapshot (4244.3, Chromium 160) [test]
+
+`window.html`, `main.html`, the tab strip methods (`createFlexBoxLayout`, `getTabListWidth`, `handleAccordionToggle`), `tabsPrivate`, `runtimePrivate.restart` and the preference paths are unchanged. The smoke test and the first-run test (welcome wizard, Opera copy, restart) pass. Physical-input tests were not run on 8.4.
+
+Vivaldi's own CSS-mods folder (`vivaldi.appearance.css_ui_mods_directory`) survives updates, but it only loads with the `VivaldiCssMods` experiment switched on, so Overture doesn't rely on it.
 
 ## Not verified
 

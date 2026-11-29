@@ -824,7 +824,12 @@
       if (el && el !== hookedEl) {
         hookedEl = el;
         strip = installLayout(el);
-        if (!strip) log('tab strip internals changed: using Vivaldi\'s own layout');
+        if (!strip) {
+          log('tab strip internals changed: using Vivaldi\'s own layout');
+          // Say so once, instead of quietly looking broken after a Vivaldi update.
+          if (!attach.warned) toast('This Vivaldi version changed its tab bar, so Overture uses Vivaldi\'s own tabs for now. Check for an Overture update.');
+          attach.warned = true;
+        }
       }
       // Without the layout, none of the island CSS applies and Vivaldi's accordions stay usable.
       const on = !!strip?.enabled();

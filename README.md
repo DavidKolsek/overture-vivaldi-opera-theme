@@ -4,7 +4,7 @@ Opera One-style tabs and sidebar for [Vivaldi](https://vivaldi.com) on Windows: 
 
 Overture is a mod, not a fork. Vivaldi's interface is closed source, so Overture adds a stylesheet and three scripts to an installed Vivaldi and changes settings once. It is not a browser extension and can't be installed from an extension store.
 
-> Not affiliated with Opera or Vivaldi. Names and trademarks belong to their owners. Built and tested against **Vivaldi 8.3.4191.47** (Chromium 156) on Windows 11.
+> Not affiliated with Opera or Vivaldi. Names and trademarks belong to their owners. Built and tested against **Vivaldi 8.3.4191.47** (Chromium 156) and the **8.4.4244.3** snapshot (Chromium 160) on Windows 11.
 
 ## What you get
 
@@ -49,18 +49,24 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
 
 1. Install Vivaldi.
 2. Download this repository (**Code → Download ZIP**) and **extract it**. Keep the folder, updates need it.
-3. Double-click **`install.cmd`**. If Opera One is on the PC, it asks whether to copy your setup from it. For an all-users install under *Program Files*, run it as Administrator.
+3. Double-click **`install.cmd`**. It asks two questions: whether to keep Overture installed after Vivaldi updates (answer **Y**), and, if Opera One is on the PC, whether to copy your setup from it. For an all-users install under *Program Files*, run it as Administrator.
 4. Start Vivaldi.
    - **New profile:** finish Vivaldi's welcome steps, choosing anything. Overture then applies its setup and restarts Vivaldi once by itself.
    - **Existing profile:** click the notice at the bottom to restart.
 
 ```powershell
 .\install.ps1 -VivaldiPath D:\Apps\Vivaldi   # standalone copy (folder that holds Application\)
-.\install.ps1 -AutoRepatch                   # re-apply after Vivaldi updates (scheduled task)
+.\install.ps1 -AutoRepatch                   # keep Overture installed after Vivaldi updates (scheduled task)
 .\install.ps1 -FromOpera                     # copy workspaces, sidebar and icons from the Opera on this PC
 ```
 
-**Vivaldi updates remove the mod.** Run `install.cmd` again afterwards and answer the Opera question the same way, or install once with `-AutoRepatch`.
+### Vivaldi updates
+
+Every Vivaldi update, even a small one, installs into a new version folder that doesn't contain Overture. Overture's settings stay, so without its scripts Vivaldi looks broken: grey accordion tabs, a sidebar without workspaces.
+
+With **`-AutoRepatch`** (the first question of `install.cmd`), a scheduled task checks every 5 minutes and at logon. It adds Overture to any new version folder, usually before Vivaldi restarts into the update. It writes nothing when everything is current, shows no window, and logs what it did to `%LOCALAPPDATA%\Overture\overture.log`. It runs this folder's `install.ps1`, so keep the folder where it is.
+
+**If Vivaldi already looks broken:** run `install.cmd` again, answer **Y** to the first question, and restart Vivaldi. Your Opera copy is reused, as `install.ps1` keeps it in this folder.
 
 ### Copy from Opera
 
@@ -74,7 +80,7 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
 
 - The copy happens once per Vivaldi profile. Workspaces you already have are kept, after Opera's. One with the same name takes Opera's icon.
 - Services that are switched off in Opera stay available under **⋯** at the bottom of the sidebar.
-- The result is `from-opera.js` inside that Vivaldi installation. It holds your workspace names and Opera's artwork, and this repository contains neither. **Don't commit or share that file, or a build that contains it.**
+- The result is `from-opera.js`, kept in this folder and copied into each Vivaldi version. It holds your workspace names and Opera's artwork, and this repository contains neither. **Don't commit or share that file, or a build that contains it.**
 - Right-click a workspace in the sidebar to create or edit workspaces. The sidebar shows the icon chosen there.
 
 ## Workspaces and logins
@@ -87,7 +93,7 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
 .\build-standalone.ps1            # -> dist\Overture-Vivaldi (add -FromOpera only for a personal build)
 ```
 
-This downloads the current official Vivaldi, checks its signature, installs it standalone and applies Overture. Copy the folder and start `Application\vivaldi.exe`. Don't publish or share a copy after you have browsed with it: its `User Data` folder holds that profile.
+This downloads the current official Vivaldi, checks its signature, installs it standalone and applies Overture. `-Snapshot` takes Vivaldi's next version instead, to test Overture before it reaches the stable channel. Copy the folder and start `Application\vivaldi.exe`. Don't publish or share a copy after you have browsed with it: its `User Data` folder holds that profile.
 
 ## Uninstall and undo
 
@@ -119,9 +125,17 @@ node test\smoke.mjs 9222
 
 The first test checks the tab geometry without a browser. The second needs Vivaldi running with the debugging port and opens a few example.com tabs. Only use that port for testing: any local program can control the browser while it is open.
 
+**Before a Vivaldi release reaches stable**, build the snapshot into a separate folder and run the smoke test against it:
+
+```powershell
+.\build-standalone.ps1 -Snapshot -Target D:\Test\Vivaldi-next
+& D:\Test\Vivaldi-next\Application\vivaldi.exe --user-data-dir=D:\Test\profile --remote-debugging-port=9222 --remote-allow-origins=*
+node test\smoke.mjs 9222
+```
+
 ## Known limits
 
-- **It relies on Vivaldi internals.** The layout wraps the tab strip's own layout function. If an update changes it, Overture falls back to Vivaldi's normal accordion stacks, and the smoke test reports it.
+- **It relies on Vivaldi internals.** The layout wraps the tab strip's own layout function. If an update changes it, Overture falls back to Vivaldi's normal accordion stacks and says so in a notice. Tested on Vivaldi 8.3.4191.47 and the 8.4.4244.3 snapshot.
 - **Opera layout needs horizontal tabs** without tab scrolling. With vertical tabs Vivaldi's own layout is used.
 - **Context menus, settings pages and the start page are still Vivaldi's.**
 - **Without *Copy from Opera*, icons are generic drawings.** A panel then shows the site's own icon after it has loaded once. Claude's icon is always a drawing, as Opera 140 has none.

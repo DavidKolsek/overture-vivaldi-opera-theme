@@ -4,20 +4,23 @@
 
 .DESCRIPTION
   Copies mod\ into <Vivaldi>\Application\<version>\resources\vivaldi\overture and adds one line of
-  <link>/<script> tags to window.html. Vivaldi replaces that folder on every update, so run this
-  again after updating, or pass -AutoRepatch once to have Windows re-apply it hourly and at logon.
-  Restart Vivaldi after installing.
+  <link>/<script> tags to window.html. Restart Vivaldi after installing.
+
+  Every Vivaldi update installs into a new <version> folder without Overture, while Overture's settings stay:
+  the browser then looks broken. -AutoRepatch registers a small scheduled task that runs this script every
+  5 minutes and at logon. It only writes when a version folder lacks Overture, so an update is usually
+  patched before the browser restarts into it.
 
 .EXAMPLE
   .\install.ps1                                   # auto-detect a per-user or system Vivaldi
 .EXAMPLE
   .\install.ps1 -VivaldiPath D:\Portable\Vivaldi  # standalone/portable copy (folder holding Application\)
 .EXAMPLE
-  .\install.ps1 -AutoRepatch                      # also register the "Overture re-patch" scheduled task
+  .\install.ps1 -AutoRepatch                      # keep Overture installed across Vivaldi updates
 .EXAMPLE
   .\install.ps1 -FromOpera                        # copy workspaces, sidebar and icons from the Opera on this PC
 .EXAMPLE
-  .\install.ps1 -Uninstall                        # remove the mod (and the scheduled task)
+  .\install.ps1 -Uninstall                        # remove the mod and its scheduled task
 #>
 param(
   [string]$VivaldiPath,
@@ -28,64 +31,97 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $mod = Join-Path $PSScriptRoot 'mod'
+$saved = Join-Path $PSScriptRoot 'from-opera.js' # read from Opera once, reused for every Vivaldi version
 $marker = '<!-- overture -->'
 $head = $marker + '<link rel="stylesheet" href="overture/overture.css" /><script src="overture/layout.js"></script>'
 $tail = '<script src="overture/icons.js"></script><script src="overture/overture.js"></script>'
-$taskName = 'Overture re-patch'
-function Say($m) { if (-not $Quiet) { Write-Host $m } }
+$logFile = Join-Path $env:LOCALAPPDATA 'Overture\overture.log'
+function Say($m) {
+  if (-not $Quiet) { Write-Host $m; return }
+  # the scheduled task has no window: keep a short record of what it did
+  New-Item -ItemType Directory -Force (Split-Path $logFile) | Out-Null
+  Add-Content $logFile "$(Get-Date -Format s)  $m"
+  $lines = @(Get-Content $logFile)
+  if ($lines.Count -gt 200) { $lines[-200..-1] | Set-Content $logFile }
+}
+# Plain .NET: Get-FileHash isn't always loadable when the scheduled task runs Windows PowerShell.
+function Same($a, $b) { (Test-Path $b) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($a), [IO.File]::ReadAllBytes($b)) }
 
 function Get-AppDirs {
   $cands = if ($VivaldiPath) { @($VivaldiPath, (Join-Path $VivaldiPath 'Application')) }
            else { @("$env:LOCALAPPDATA\Vivaldi\Application", "$env:ProgramFiles\Vivaldi\Application", "${env:ProgramFiles(x86)}\Vivaldi\Application") }
   $cands | Where-Object { $_ -and (Test-Path (Join-Path $_ 'vivaldi.exe')) } | ForEach-Object { (Resolve-Path $_).Path } | Select-Object -Unique
 }
+# One task per Vivaldi installation, so a portable copy and a normal install are both kept up to date.
+function Get-TaskName($app) {
+  $md5 = [Security.Cryptography.MD5]::Create()
+  $id = [BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($app.ToLowerInvariant()))).Replace('-', '').Substring(0, 8)
+  "Overture re-patch $id"
+}
 
 $apps = @(Get-AppDirs)
 if (-not $apps) { throw "Vivaldi not found. Pass -VivaldiPath <folder containing vivaldi.exe or Application\>." }
 
+if ($FromOpera -and -not $Uninstall) { & (Join-Path $PSScriptRoot 'from-opera.ps1') -OutFile $saved }
+
 foreach ($app in $apps) {
-  $versions = Get-ChildItem $app -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'resources\vivaldi\window.html') }
+  $versions = @(Get-ChildItem $app -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'resources\vivaldi\window.html') })
+  # Installs before this version kept the Opera copy inside a version folder: carry it over.
+  if (-not (Test-Path $saved)) {
+    $old = $versions | ForEach-Object { Join-Path $_.FullName 'resources\vivaldi\overture\from-opera.js' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($old) { Copy-Item $old $saved }
+  }
   foreach ($v in $versions) {
     $res = Join-Path $v.FullName 'resources\vivaldi'
     $html = Join-Path $res 'window.html'
+    $dir = Join-Path $res 'overture'
     try {
-      $text = [IO.File]::ReadAllText($html)
-      if (-not (Test-Path "$html.overture-bak") -and $text -notmatch [regex]::Escape($marker)) { Copy-Item $html "$html.overture-bak" }
-      $text = [regex]::Replace($text, '\r?\n?' + [regex]::Escape($marker) + '[^\r\n]*', '')
+      $before = [IO.File]::ReadAllText($html)
+      if (-not (Test-Path "$html.overture-bak") -and $before -notmatch [regex]::Escape($marker)) { Copy-Item $html "$html.overture-bak" }
+      $text = [regex]::Replace($before, '\r?\n?' + [regex]::Escape($marker) + '[^\r\n]*', '')
+      $changed = $false
       if ($Uninstall) {
-        Remove-Item (Join-Path $res 'overture') -Recurse -Force -ErrorAction SilentlyContinue
-        Say "Removed Overture from $($v.FullName)"
+        if (Test-Path $dir) { Remove-Item $dir -Recurse -Force; $changed = $true }
       } else {
         if ($text -notmatch '</body>') { throw "Unexpected window.html layout in $res (no </body>); not patching." }
-        New-Item -ItemType Directory -Force (Join-Path $res 'overture') | Out-Null
-        Copy-Item (Join-Path $mod '*') (Join-Path $res 'overture') -Recurse -Force
-        $extra = Join-Path $res 'overture\from-opera.js' # what was read from Opera, kept across re-installs
-        if ($FromOpera) { & (Join-Path $PSScriptRoot 'from-opera.ps1') -OutFile $extra }
-        $opera = if (Test-Path $extra) { '<script src="overture/from-opera.js"></script>' } else { '' }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $files = @(Get-ChildItem $mod -File | ForEach-Object { @{ from = $_.FullName; to = Join-Path $dir $_.Name } })
+        if (Test-Path $saved) { $files += @{ from = $saved; to = Join-Path $dir 'from-opera.js' } }
+        foreach ($f in $files) { if (-not (Same $f.from $f.to)) { Copy-Item $f.from $f.to -Force; $changed = $true } }
+        $opera = if (Test-Path (Join-Path $dir 'from-opera.js')) { '<script src="overture/from-opera.js"></script>' } else { '' }
         $text = $text -replace '</body>', "$head$opera$tail`n</body>"
-        Say "Installed Overture into $($v.FullName)"
       }
-      [IO.File]::WriteAllText($html, $text) # UTF-8 without BOM on both PowerShell 5.1 and 7
+      if ($text -ne $before) { [IO.File]::WriteAllText($html, $text); $changed = $true } # UTF-8 without BOM on 5.1 and 7
+      if ($changed) { Say "$(if ($Uninstall) { 'Removed Overture from' } else { 'Installed Overture into' }) $($v.FullName)" }
+      elseif (-not $Quiet) { Say "Overture is already current in $($v.FullName)" }
     } catch [UnauthorizedAccessException] {
       throw "No write access to $res. Run this from an elevated (Administrator) PowerShell for system-wide installs."
     }
   }
+
+  $taskName = Get-TaskName $app
+  if ($Uninstall) {
+    foreach ($t in @($taskName, 'Overture re-patch')) {
+      if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $t -Confirm:$false; Say "Removed scheduled task '$t'." }
+    }
+  } elseif ($AutoRepatch) {
+    $root = Split-Path $app # the folder that holds Application\
+    # conhost --headless: no console window flashes up every few minutes
+    $argList = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Quiet -VivaldiPath `"$root`""
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $argList
+    $triggers = @(
+      (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
+      (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5))
+    )
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -Hidden
+    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel $(if ($admin) { 'Highest' } else { 'Limited' })
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal `
+      -Description "Re-applies Overture to $root after Vivaldi updates. Remove with install.ps1 -Uninstall." -Force | Out-Null
+    if (Get-ScheduledTask -TaskName 'Overture re-patch' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName 'Overture re-patch' -Confirm:$false } # older, one-for-all task
+    Say "Registered '$taskName': Overture is re-applied after Vivaldi updates. Keep this folder where it is."
+  }
 }
 
-if ($Uninstall) {
-  if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false; Say "Removed scheduled task '$taskName'." }
-  Say 'Done. Restart Vivaldi. (Settings Overture changed stay; see README "Undo settings".)'
-  return
-}
-
-if ($AutoRepatch) {
-  $argList = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Quiet" + $(if ($VivaldiPath) { " -VivaldiPath `"$VivaldiPath`"" } else { '' }) + $(if ($FromOpera) { ' -FromOpera' } else { '' })
-  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argList
-  $triggers = @(
-    (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME),
-    (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1))
-  )
-  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 2)) -Force | Out-Null
-  Say "Registered scheduled task '$taskName' (re-applies Overture after Vivaldi updates)."
-}
-Say 'Done. Restart Vivaldi to load Overture.'
+if ($Uninstall) { Say 'Done. Restart Vivaldi. (Settings Overture changed stay; see README "Uninstall and undo".)' }
+elseif (-not $Quiet) { Say 'Done. Restart Vivaldi to load Overture.' }
