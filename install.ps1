@@ -123,7 +123,7 @@ foreach ($app in $apps) {
     }
   } elseif ($AutoRepatch) {
     $root = Split-Path $app # the folder that holds Application\
-    # conhost --headless: no console window flashes up every few minutes
+    # conhost --headless: no console window flashes up at logon or when Vivaldi starts
     $argList = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Quiet -VivaldiPath `"$root`""
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $argList
     # No timer. At logon, which covers updates downloaded before a reboot, and on each Vivaldi start:
