@@ -64,7 +64,12 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
 
 Every Vivaldi update, even a small one, installs into a new version folder that doesn't contain Overture. Overture's settings stay, so without its scripts Vivaldi looks broken: grey accordion tabs, a sidebar without workspaces.
 
-With **`-AutoRepatch`** (the first question of `install.cmd`), a scheduled task checks every 5 minutes and at logon. It adds Overture to any new version folder, usually before Vivaldi restarts into the update. It writes nothing when everything is current, shows no window, and logs what it did to `%LOCALAPPDATA%\Overture\overture.log`. It runs this folder's `install.ps1`, so keep the folder where it is.
+With **`-AutoRepatch`** (the first question of `install.cmd`), a scheduled task adds Overture to any new version folder. It has no timer and uses no network. It runs only:
+
+- **at Windows logon**, so an update that arrived before a reboot is fixed before Vivaldi starts;
+- **when Vivaldi starts**, from the event Vivaldi writes to the Windows Application log about 30 seconds after starting. If that start was the first one of an update, a Windows notification asks you to restart Vivaldi once.
+
+It takes about a second, writes nothing when everything is current, shows no window, and logs what it did to `%LOCALAPPDATA%\Overture\overture.log`. It runs this folder's `install.ps1`, so keep the folder where it is.
 
 **If Vivaldi already looks broken:** run `install.cmd` again, answer **Y** to the first question, and restart Vivaldi. Your Opera copy is reused, as `install.ps1` keeps it in this folder.
 

@@ -48,7 +48,7 @@ No time-based rule appeared within these runs of seconds.
 | Collapsed pills left dead space and squeezed tabs | Tabs were shifted with CSS after Vivaldi had sized them | Replace the result of `createFlexBoxLayout`, and `getTabListWidth` for the "+" position [source, test] |
 | Islands were uncoloured or split by Alt+T | `tab.groupId` is often -1 for Vivaldi stacks [test] | Use `vivExtData.group` and `tabsPrivate` only |
 | Every tab switch scrolled the page to the top | Vivaldi activates on press, so on click every tab looks "already active" | Decide on pointerdown |
-| Overture vanished after a Vivaldi update | Each update installs into a new `Application\<version>` folder without the mod, while Overture's settings stay [test] | `-AutoRepatch` task, every 5 minutes and at logon, writes only when a folder lacks the mod |
+| Overture vanished after a Vivaldi update | Each update installs into a new `Application\<version>` folder without the mod, while Overture's settings stay [test] | `-AutoRepatch` task at logon and on Vivaldi's start event (Application log, source `Vivaldi`, ID 256, logged about 30 s after every start) [test]; writes only when a folder lacks the mod |
 | The re-patch task did nothing | Windows PowerShell started by the task couldn't load `Get-FileHash` [test] | Byte comparison in .NET |
 | A fresh install had no islands, other theme and toolbar | Vivaldi's welcome wizard writes `stacking.mode`, toolbars, theme and panels after a mod set them [test] | Wait until the active tab is no longer the welcome page, then apply and restart |
 | Self-restart did nothing | `runtimePrivate.restart()` is silently blocked by the "confirm exit" settings [test] | Off for the restart, restored at the next start |

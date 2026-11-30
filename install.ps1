@@ -7,9 +7,9 @@
   <link>/<script> tags to window.html. Restart Vivaldi after installing.
 
   Every Vivaldi update installs into a new <version> folder without Overture, while Overture's settings stay:
-  the browser then looks broken. -AutoRepatch registers a small scheduled task that runs this script every
-  5 minutes and at logon. It only writes when a version folder lacks Overture, so an update is usually
-  patched before the browser restarts into it.
+  the browser then looks broken. -AutoRepatch registers a scheduled task that runs this script at logon and
+  each time Vivaldi starts, never on a timer. It only writes when a version folder lacks Overture. If the
+  running Vivaldi is the one it just repaired, it asks in a Windows notification for one restart.
 
 .EXAMPLE
   .\install.ps1                                   # auto-detect a per-user or system Vivaldi
@@ -45,6 +45,19 @@ function Say($m) {
   if ($lines.Count -gt 200) { $lines[-200..-1] | Set-Content $logFile }
 }
 # Plain .NET: Get-FileHash isn't always loadable when the scheduled task runs Windows PowerShell.
+$vivaldiStarted = "*[System[Provider[@Name='Vivaldi'] and EventID=256]]"
+# The version that is running was just repaired: it only picks Overture up after a restart.
+function Tell-Restart($version) {
+  try {
+    $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+    $text = $xml.GetElementsByTagName('text')
+    $null = $text.Item(0).AppendChild($xml.CreateTextNode('Overture is back after a Vivaldi update'))
+    $null = $text.Item(1).AppendChild($xml.CreateTextNode("Restart Vivaldi $version once to use it."))
+    $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe' # an app id Windows already knows
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+  } catch { Say "Could not show a notification: $($_.Exception.Message)" }
+}
 function Same($a, $b) { (Test-Path $b) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($a), [IO.File]::ReadAllBytes($b)) }
 
 function Get-AppDirs {
@@ -92,7 +105,11 @@ foreach ($app in $apps) {
         $text = $text -replace '</body>', "$head$opera$tail`n</body>"
       }
       if ($text -ne $before) { [IO.File]::WriteAllText($html, $text); $changed = $true } # UTF-8 without BOM on 5.1 and 7
-      if ($changed) { Say "$(if ($Uninstall) { 'Removed Overture from' } else { 'Installed Overture into' }) $($v.FullName)" }
+      if ($changed) {
+        Say "$(if ($Uninstall) { 'Removed Overture from' } else { 'Installed Overture into' }) $($v.FullName)"
+        $running = Get-Process vivaldi -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $app 'vivaldi.exe') } | Select-Object -First 1
+        if ($Quiet -and -not $Uninstall -and $running -and $running.FileVersion -eq $v.Name) { Tell-Restart $v.Name }
+      }
       elseif (-not $Quiet) { Say "Overture is already current in $($v.FullName)" }
     } catch [UnauthorizedAccessException] {
       throw "No write access to $res. Run this from an elevated (Administrator) PowerShell for system-wide installs."
@@ -109,10 +126,12 @@ foreach ($app in $apps) {
     # conhost --headless: no console window flashes up every few minutes
     $argList = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Quiet -VivaldiPath `"$root`""
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $argList
-    $triggers = @(
-      (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
-      (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5))
-    )
+    # No timer. At logon, which covers updates downloaded before a reboot, and on each Vivaldi start:
+    # Vivaldi logs event 256 to the Application log about 30 seconds after it starts.
+    $onStart = Get-CimClass -ClassName MSFT_TaskEventTrigger -Namespace Root/Microsoft/Windows/TaskScheduler | New-CimInstance -ClientOnly
+    $onStart.Enabled = $true
+    $onStart.Subscription = '<QueryList><Query Id="0" Path="Application"><Select Path="Application">' + $vivaldiStarted + '</Select></Query></QueryList>'
+    $triggers = @((New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"), $onStart)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -Hidden
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel $(if ($admin) { 'Highest' } else { 'Limited' })
