@@ -21,12 +21,15 @@
   .\install.ps1 -FromOpera                        # copy workspaces, sidebar and icons from the Opera on this PC
 .EXAMPLE
   .\install.ps1 -Uninstall                        # remove the mod and its scheduled task
+.EXAMPLE
+  .\install.ps1 -Check                            # which Vivaldi is the default, and which ones have Overture
 #>
 param(
   [string]$VivaldiPath,
   [switch]$Uninstall,
   [switch]$AutoRepatch,
   [switch]$FromOpera,
+  [switch]$Check,
   [switch]$Quiet
 )
 $ErrorActionPreference = 'Stop'
@@ -44,7 +47,6 @@ function Say($m) {
   $lines = @(Get-Content $logFile)
   if ($lines.Count -gt 200) { $lines[-200..-1] | Set-Content $logFile }
 }
-# Plain .NET: Get-FileHash isn't always loadable when the scheduled task runs Windows PowerShell.
 $vivaldiStarted = "*[System[Provider[@Name='Vivaldi'] and EventID=256]]"
 # The version that is running was just repaired: it only picks Overture up after a restart.
 function Tell-Restart($version) {
@@ -58,11 +60,26 @@ function Tell-Restart($version) {
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
   } catch { Say "Could not show a notification: $($_.Exception.Message)" }
 }
+# Plain .NET: Get-FileHash isn't always loadable when the scheduled task runs Windows PowerShell.
 function Same($a, $b) { (Test-Path $b) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($a), [IO.File]::ReadAllBytes($b)) }
 
+# Every Vivaldi Windows knows about: the usual folders, any folder registered as a browser
+# (custom install folders and standalone copies), and any that is running.
+function Get-Registered {
+  foreach ($hive in 'HKCU:', 'HKLM:') {
+    Get-ChildItem "$hive\Software\Clients\StartMenuInternet" -ErrorAction SilentlyContinue | Where-Object PSChildName -like 'Vivaldi*' | ForEach-Object {
+      $cmd = (Get-ItemProperty "$($_.PSPath)\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+      if ($cmd -match '^"?([^"]+\\vivaldi\.exe)') { [pscustomobject]@{ Id = $_.PSChildName; Exe = $Matches[1] } }
+    }
+  }
+}
 function Get-AppDirs {
   $cands = if ($VivaldiPath) { @($VivaldiPath, (Join-Path $VivaldiPath 'Application')) }
-           else { @("$env:LOCALAPPDATA\Vivaldi\Application", "$env:ProgramFiles\Vivaldi\Application", "${env:ProgramFiles(x86)}\Vivaldi\Application") }
+           else {
+             @("$env:LOCALAPPDATA\Vivaldi\Application", "$env:ProgramFiles\Vivaldi\Application", "${env:ProgramFiles(x86)}\Vivaldi\Application") +
+             @(Get-Registered | ForEach-Object { Split-Path $_.Exe }) +
+             @(Get-Process vivaldi -ErrorAction SilentlyContinue | Where-Object Path | ForEach-Object { Split-Path $_.Path })
+           }
   $cands | Where-Object { $_ -and (Test-Path (Join-Path $_ 'vivaldi.exe')) } | ForEach-Object { (Resolve-Path $_).Path } | Select-Object -Unique
 }
 # One task per Vivaldi installation, so a portable copy and a normal install are both kept up to date.
@@ -73,6 +90,33 @@ function Get-TaskName($app) {
 }
 
 $apps = @(Get-AppDirs)
+if ($Check) {
+  $report = @("Overture check, $(Get-Date -Format s), repository $PSScriptRoot")
+  $choice = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId
+  $defaultExe = if ($choice) { (Get-ItemProperty "HKCU:\Software\Classes\$choice\shell\open\command", "Registry::HKEY_CLASSES_ROOT\$choice\shell\open\command" -ErrorAction SilentlyContinue | Select-Object -First 1).'(default)' }
+  $report += "Default browser: $choice $defaultExe"
+  $running = @(Get-Process vivaldi -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -ExpandProperty Path -Unique)
+  if (-not $apps) { $report += 'No Vivaldi found. Pass -VivaldiPath <folder containing Application\>.' }
+  foreach ($app in $apps) {
+    $exe = Join-Path $app 'vivaldi.exe'
+    $tags = @()
+    if ($defaultExe -and $defaultExe -like "*$exe*") { $tags += 'DEFAULT BROWSER' }
+    if ($running -contains $exe) { $tags += 'running now' }
+    if (Get-ScheduledTask -TaskName (Get-TaskName $app) -ErrorAction SilentlyContinue) { $tags += 'kept after updates' }
+    $report += ''
+    $report += "$exe  $($tags -join ', ')"
+    foreach ($v in Get-ChildItem $app -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'resources\vivaldi\window.html') }) {
+      $res = Join-Path $v.FullName 'resources\vivaldi'
+      $on = Select-String -Path (Join-Path $res 'window.html') -Pattern $marker -SimpleMatch -Quiet
+      $stale = @(Get-ChildItem $mod -File | Where-Object { -not (Same $_.FullName (Join-Path $res "overture\$($_.Name)")) }).Count
+      $state = if (-not $on) { 'NO OVERTURE' } elseif ($stale) { "Overture, $stale file(s) older than this repository" } else { 'Overture, current' }
+      $report += "  version $($v.Name): $state$(if (Test-Path (Join-Path $res 'overture\from-opera.js')) { ', with Opera copy' })"
+    }
+  }
+  $report | ForEach-Object { Write-Host $_ }
+  try { $report -join "`r`n" | Set-Clipboard; Write-Host "`n(Copied to the clipboard.)" } catch { }
+  return
+}
 if (-not $apps) { throw "Vivaldi not found. Pass -VivaldiPath <folder containing vivaldi.exe or Application\>." }
 
 if ($FromOpera -and -not $Uninstall) { & (Join-Path $PSScriptRoot 'from-opera.ps1') -OutFile $saved }

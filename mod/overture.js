@@ -171,18 +171,15 @@
   }
 
   // Vivaldi's welcome wizard writes stacking, toolbars, theme and sidebar. Whatever is set before it ends is lost.
+  // Only while a welcome page is the tab in front, and never longer than 15 minutes.
   async function afterWelcome() {
+    const isWelcome = t => /\/components\/welcome\/welcome\.html|^(chrome|vivaldi):\/\/welcome/.test(t.pendingUrl || t.url || '');
     let waited = false;
-    for (;;) {
-      const active = await chrome.tabs.query({ active: true });
-      const busy = !active.length || active.some(t => {
-        const url = t.pendingUrl || t.url;
-        return !url || /\/components\/welcome\/welcome\.html|^(chrome|vivaldi):\/\/welcome/.test(url);
-      });
-      if (!busy) return waited;
-      waited = true;
+    for (const end = Date.now() + 15 * 60e3; Date.now() < end; waited = true) {
+      if (!(await chrome.tabs.query({ active: true, windowType: 'normal' })).some(isWelcome)) break;
       await sleep(1000);
     }
+    return waited;
   }
   // Opera's workspaces, in Opera's order. A workspace with the same name is kept, others follow after.
   function mergeWorkspaces(current) {
@@ -863,13 +860,13 @@
       if (data && ('group' in data || 'groupColor' in data)) { colorIslands(); traces(); }
       if (data && 'workspaceId' in data) changed();
     });
-    vivaldi.prefs.onChanged.addListener(p => {
-      if (p?.path === 'vivaldi.workspaces.list') renderWorkspaces();
+    vivaldi.prefs.onChanged.addListener(p => {      if (p?.path === 'vivaldi.workspaces.list') renderWorkspaces();
       if (p?.path === 'vivaldi.panels.web.elements') dressPanels().catch(log);
       if (p?.path === 'vivaldi.tabs.stacking.mode' || p?.path === 'vivaldi.tabs.bar.position') setTimeout(attach, 300);
     });
 
     changed(); colorIslands(); dressPanels().catch(log); // first: applyDefaults can wait a long time for the wizard
+    await enforceIslandPrefs(); // islands work at once, even before the one-time setup has run
     await afterRestart();
     if (await applyDefaults()) return; // restarting: the rest belongs to the next start
     await enforceIslandPrefs();

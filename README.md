@@ -58,6 +58,7 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
 .\install.ps1 -VivaldiPath D:\Apps\Vivaldi   # standalone copy (folder that holds Application\)
 .\install.ps1 -AutoRepatch                   # keep Overture installed after Vivaldi updates (scheduled task)
 .\install.ps1 -FromOpera                     # copy workspaces, sidebar and icons from the Opera on this PC
+.\install.ps1 -Check                         # which Vivaldi is the default, and which ones have Overture
 ```
 
 ### Vivaldi updates
@@ -72,6 +73,16 @@ With **`-AutoRepatch`** (the first question of `install.cmd`), a scheduled task 
 It takes about a second, writes nothing when everything is current, shows no window, and logs what it did to `%LOCALAPPDATA%\Overture\overture.log`. It runs this folder's `install.ps1`, so keep the folder where it is.
 
 **If Vivaldi already looks broken:** run `install.cmd` again, answer **Y** to the first question, and restart Vivaldi. Your Opera copy is reused, as `install.ps1` keeps it in this folder.
+
+### Installed, but nothing changed?
+
+1. Run `.\install.ps1 -Check`. It lists every Vivaldi on the PC, which one is the default browser and which is running, and whether each has Overture. The report is also copied to the clipboard.
+2. If the Vivaldi you use shows **NO OVERTURE**, it is in a folder the installer didn't find. Run `.\install.ps1 -VivaldiPath "<the folder that holds Application>"`.
+3. Restart Vivaldi completely: close every window, and check the tray and Task Manager for a Vivaldi still running.
+4. What to expect on a new profile:
+   - **Islands** form only from links, such as middle-click, Ctrl+click and links that open a new tab. Ctrl+T, typed addresses and the start page never make islands, as in Opera.
+   - **Tab Traces** (the underline on recently used tabs) appear only above 30 tabs in a workspace, Opera's default.
+   - The Opera look, the auto-hiding sidebar with its workspaces, and **Ctrl+Space** search should be visible at once.
 
 ### Copy from Opera
 
