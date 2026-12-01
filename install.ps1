@@ -119,6 +119,26 @@ if ($Check) {
 }
 if (-not $apps) { throw "Vivaldi not found. Pass -VivaldiPath <folder containing vivaldi.exe or Application\>." }
 
+# Vivaldi installed for all users (Program Files) needs Administrator rights: ask Windows (UAC) instead of failing.
+function Test-Writable($dir) { try { $p = Join-Path $dir ".overture-$PID"; [IO.File]::WriteAllText($p, ''); Remove-Item $p; $true } catch { $false } }
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$locked = @($apps | Where-Object { -not (Test-Writable $_) })
+if ($locked -and -not $admin) {
+  if ($Quiet) { # the scheduled task: do what it can, note the rest
+    $locked | ForEach-Object { Say "Skipped $_ : needs Administrator rights. Run install.cmd again." }
+    $apps = @($apps | Where-Object { $locked -notcontains $_ })
+  } else {
+    Write-Host "Vivaldi in $($locked -join ', ') is installed for all users. Windows will ask for Administrator rights."
+    $pass = ($PSBoundParameters.GetEnumerator() | ForEach-Object { if ($_.Value -is [switch]) { "-$($_.Key)" } else { "-$($_.Key) '$($_.Value)'" } }) -join ' '
+    $out = Join-Path ([IO.Path]::GetTempPath()) "overture-install-$PID.txt"
+    $cmd = "try { & '$PSCommandPath' $pass *> '$out'; exit 0 } catch { `$_ | Out-String | Add-Content '$out'; exit 1 }"
+    try { $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd }
+    catch { throw 'Administrator rights were declined, so Overture was not installed.' }
+    if (Test-Path $out) { Get-Content $out | ForEach-Object { Write-Host $_ }; Remove-Item $out }
+    exit $p.ExitCode
+  }
+}
+
 if ($FromOpera -and -not $Uninstall) { & (Join-Path $PSScriptRoot 'from-opera.ps1') -OutFile $saved }
 
 foreach ($app in $apps) {
