@@ -183,7 +183,9 @@ foreach ($app in $apps) {
   $taskName = Get-TaskName $app
   if ($Uninstall) {
     foreach ($t in @($taskName, 'Overture re-patch')) {
-      if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $t -Confirm:$false; Say "Removed scheduled task '$t'." }
+      if (-not (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue)) { continue }
+      try { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction Stop; Say "Removed scheduled task '$t'." }
+      catch { Say "Could not remove scheduled task '$t' (it was set up with Administrator rights). Run this again as Administrator." }
     }
   } elseif ($AutoRepatch) {
     $root = Split-Path $app # the folder that holds Application\
