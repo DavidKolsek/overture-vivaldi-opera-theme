@@ -13,7 +13,7 @@ Overture is a mod, not a fork. Vivaldi's interface is closed source, so Overture
 | **Automatic islands** | A tab opened from a page (middle-click, Ctrl+click, `target=_blank`, `window.open`) joins that page's island, next to its parent. Bookmarks, the start page, typed addresses, **Ctrl+T** and **+** open outside islands, at the end, as measured in Opera One 140. **Alt+T** opens a tab inside the current island. Pinned tabs don't make islands. |
 | **Collapse** | Click an island's handle. Without the active tab it becomes an 18 px pill. With it, you see the handle, that tab and two stack bars. Switching to a tab inside keeps it collapsed. The other tabs use the freed space. |
 | **Island handle** | Hover to list the island's tabs. Drag to move the island along the strip or onto a workspace in the sidebar. Right-click to move it to a workspace, reload, copy addresses, mute, ungroup or close it. |
-| **Tab Traces** | Above 30 tabs in a workspace, the 5 most recently used tabs get an underline, brightest for the newest. |
+| **Tab Traces** | The 5 most recently used tabs in a workspace get an underline, brightest for the newest. Opera's "Always" setting; `CFG.traceMinTabs` gives its "more than 5, 15 or 30 tabs" instead. |
 | **Tab search** | **Ctrl+Space** or the tab-search button. Searches every workspace and window, plus recently closed tabs. |
 | **Sidebar** | Hidden until you move the mouse to the left edge. Workspaces at the top, then the services, with bookmarks and history at the bottom. After *Copy from Opera* these are exactly the ones switched on in your Opera. Otherwise: ChatGPT, Claude, Gemini, Messenger, WhatsApp, Instagram, Discord and Spotify. |
 | **Downloads** | A compact toolbar popup, also on **Ctrl+J**. Files save without asking. The large panel no longer opens by itself. |
@@ -83,7 +83,7 @@ It takes about a second, writes nothing when everything is current, shows no win
 3. Restart Vivaldi completely: close every window, and check the tray and Task Manager for a Vivaldi still running.
 4. What to expect on a new profile:
    - **Islands** form only from links, such as middle-click, Ctrl+click and links that open a new tab. Ctrl+T, typed addresses and the start page never make islands, as in Opera.
-   - **Tab Traces** (the underline on recently used tabs) appear only above 30 tabs in a workspace, Opera's default.
+   - **Tab Traces** (the underline on recently used tabs) appear once you have switched between a few tabs.
    - The Opera look, the auto-hiding sidebar with its workspaces, and **Ctrl+Space** search should be visible at once.
 
 ### Copy from Opera

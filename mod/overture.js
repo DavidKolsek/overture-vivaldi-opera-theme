@@ -7,7 +7,7 @@
   // ---- Tunables -----------------------------------------------------------
   const CFG = {
     autoIslands: true,    // Opera "Automatically create tab islands"
-    traceMinTabs: 31,     // Opera "Show traces on most recently used tabs": More than 30 tabs
+    traceMinTabs: 0,      // Opera "Show traces on most recently used tabs": Always (Opera also offers more than 5, 15 or 30 tabs)
     traceLevels: [1, 1, .65, .6, .4], // brightness by recency rank (measured)
     searchKey: 'Ctrl+Space',
     islandTabKey: 'Alt+T', // Opera "New tab in island"
