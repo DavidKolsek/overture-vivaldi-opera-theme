@@ -113,6 +113,27 @@ if ($Check) {
       $report += "  version $($v.Name): $state$(if (Test-Path (Join-Path $res 'overture\from-opera.js')) { ', with Opera copy' })"
     }
   }
+  # Did Overture run? Its one-time setup leaves traces in each Vivaldi profile's settings.
+  $dataDirs = @($apps | ForEach-Object { Join-Path (Split-Path $_) 'User Data' }) + "$env:LOCALAPPDATA\Vivaldi\User Data" | Where-Object { Test-Path $_ } | Select-Object -Unique
+  foreach ($prefsFile in $dataDirs | ForEach-Object { Get-ChildItem $_ -Directory } | ForEach-Object { Join-Path $_.FullName 'Preferences' } | Where-Object { Test-Path $_ }) {
+    try {
+      $text = [IO.File]::ReadAllText($prefsFile)
+      $p = if ($PSVersionTable.PSVersion.Major -ge 6) { $text | ConvertFrom-Json -AsHashtable } else {
+        Add-Type -AssemblyName System.Web.Extensions
+        $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue; $js.RecursionLimit = 500; $js.DeserializeObject($text) }
+      $get = { param($path) $o = $p; foreach ($k in $path.Split('.')) { if ($null -eq $o) { break }; $o = $o[$k] }; $o } # missing = not set, default
+      $modes = @{ 0 = 'off'; 1 = 'dotted'; 2 = 'two-level'; 3 = 'islands' }
+      $raw = & $get 'vivaldi.tabs.stacking.mode'
+      $mode = if ($null -eq $raw) { 'two-level (default)' } else { $modes[[int]$raw] }
+      $theme = @(& $get 'vivaldi.themes.user' | Where-Object { $_ -and $_['id'] -like 'overture-*' }).Count -gt 0
+      $ws = @(& $get 'vivaldi.workspaces.list' | Where-Object { $_ }).Count
+      $panels = @(& $get 'vivaldi.toolbars.panel' | Where-Object { "$_" -like 'WEBPANEL_*' }).Count
+      $ran = $theme -and $mode -eq 'islands'
+      $report += ''
+      $report += "Profile $prefsFile"
+      $report += "  Overture setup ran: $(if ($ran) { 'yes' } else { 'NO' })  (tab stacking: $mode, Overture theme: $(if ($theme) { 'yes' } else { 'no' }), workspaces: $ws, sidebar services: $panels)"
+    } catch { $report += "Profile $prefsFile : could not read ($($_.Exception.Message))" }
+  }
   $report | ForEach-Object { Write-Host $_ }
   try { $report -join "`r`n" | Set-Clipboard; Write-Host "`n(Copied to the clipboard.)" } catch { }
   return

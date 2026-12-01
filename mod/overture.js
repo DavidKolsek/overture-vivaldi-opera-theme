@@ -171,15 +171,17 @@
   }
 
   // Vivaldi's welcome wizard writes stacking, toolbars, theme and sidebar. Whatever is set before it ends is lost.
-  // Only while a welcome page is the tab in front, and never longer than 15 minutes.
-  async function afterWelcome() {
+  // Waiting for the wizard left a new profile looking plain until someone clicked through it, so end it
+  // instead: Overture makes the choices it would overwrite anyway. Returns true for a new profile.
+  const WELCOME_PAGES = ['intro', 'account', 'control', 'import_data', 'tracker_and_ad', 'layouts', 'personalize', 'panel_internal', 'panel_apps', 'welcome_feature_amount'];
+  async function endWelcome() {
     const isWelcome = t => /\/components\/welcome\/welcome\.html|^(chrome|vivaldi):\/\/welcome/.test(t.pendingUrl || t.url || '');
-    let waited = false;
-    for (const end = Date.now() + 15 * 60e3; Date.now() < end; waited = true) {
-      if (!(await chrome.tabs.query({ active: true, windowType: 'normal' })).some(isWelcome)) break;
-      await sleep(1000);
-    }
-    return waited;
+    const tabs = (await chrome.tabs.query({})).filter(isWelcome);
+    if (!tabs.length) return false;
+    await vivaldi.prefs.set({ path: 'vivaldi.welcome.read_pages', value: WELCOME_PAGES });
+    for (const t of tabs) await chrome.tabs.update(t.id, { url: 'chrome://vivaldi-webui/startpage' });
+    await sleep(1500); // let the wizard's page go before writing settings
+    return true;
   }
   // Opera's workspaces, in Opera's order. A workspace with the same name is kept, others follow after.
   function mergeWorkspaces(current) {
@@ -216,7 +218,7 @@
     };
     if (!await todo()) return false;
     await sleep(1500); // on a new profile the welcome tab needs a moment to appear
-    const isNew = await afterWelcome();
+    const isNew = await endWelcome();
     const stored = await todo(); // again: another window may have done it meanwhile
     if (!stored) return false;
     await chrome.storage.local.set({ ovtDefaults: DEFAULTS_VERSION, ...(stored.importing && { ovtFromOpera: true }) }); // claim first so other windows skip
@@ -874,5 +876,9 @@
     if (CFG.autoPip) for (const t of await chrome.tabs.query({ windowId: WIN, audible: true })) armTab(t.id);
   }
   window.overture = { CFG, openSearch, switchWorkspace, moveIsland, undoDefaults, newTabInIsland, get strip() { return strip; } };
-  init().catch(log);
+  init().catch(e => { // say it, so a failure on some PC isn't silent
+    log(e);
+    if (!popHost.isConnected) document.body.append(popHost);
+    toast(`Overture couldn't start: ${e?.message || e}. Please report this on GitHub.`);
+  });
 })();

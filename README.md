@@ -51,7 +51,7 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
 2. Download this repository (**Code → Download ZIP**) and **extract it**. Keep the folder, updates need it.
 3. Double-click **`install.cmd`**. It asks two questions: whether to keep Overture installed after Vivaldi updates (answer **Y**), and, if Opera One is on the PC, whether to copy your setup from it. If Vivaldi is installed for all users (in *Program Files*), Windows then asks for Administrator rights.
 4. Start Vivaldi.
-   - **New profile:** finish Vivaldi's welcome steps, choosing anything. Overture then applies its setup and restarts Vivaldi once by itself.
+   - **New profile:** Overture skips Vivaldi's welcome steps, applies its setup and restarts Vivaldi once by itself, within about 10 seconds.
    - **Existing profile:** click the notice at the bottom to restart.
 
 ```powershell
