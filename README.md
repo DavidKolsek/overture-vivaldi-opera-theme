@@ -55,11 +55,13 @@ Backspace no longer goes back and Ctrl+Z no longer reopens tabs. Vivaldi-only sh
    - **Existing profile:** click the notice at the bottom to restart.
 
 ```powershell
-.\install.ps1 -VivaldiPath D:\Apps\Vivaldi   # standalone copy (folder that holds Application\)
-.\install.ps1 -AutoRepatch                   # keep Overture installed after Vivaldi updates (scheduled task)
-.\install.ps1 -FromOpera                     # copy workspaces, sidebar and icons from the Opera on this PC
-.\install.ps1 -Check                         # which Vivaldi is the default, and which ones have Overture
+.\install.cmd -VivaldiPath D:\Apps\Vivaldi   # standalone copy (folder that holds Application\)
+.\install.cmd -AutoRepatch                   # keep Overture installed after Vivaldi updates (scheduled task)
+.\install.cmd -FromOpera                     # copy workspaces, sidebar and icons from the Opera on this PC
+.\install.cmd -Check                         # which Vivaldi is the default, and which ones have Overture
 ```
+
+With options, `install.cmd` asks nothing and passes them to `install.ps1`. Use it rather than `.\install.ps1`: Windows blocks `.ps1` scripts by default (*running scripts is disabled on this system*).
 
 ### Vivaldi updates
 
@@ -76,8 +78,8 @@ It takes about a second, writes nothing when everything is current, shows no win
 
 ### Installed, but nothing changed?
 
-1. Run `.\install.ps1 -Check`. It lists every Vivaldi on the PC, which one is the default browser and which is running, and whether each has Overture. The report is also copied to the clipboard.
-2. If the Vivaldi you use shows **NO OVERTURE**, it is in a folder the installer didn't find. Run `.\install.ps1 -VivaldiPath "<the folder that holds Application>"`.
+1. Run `.\install.cmd -Check`. It lists every Vivaldi on the PC, which one is the default browser and which is running, and whether each has Overture. The report is also copied to the clipboard.
+2. If the Vivaldi you use shows **NO OVERTURE**, it is in a folder the installer didn't find. Run `.\install.cmd -VivaldiPath "<the folder that holds Application>"`.
 3. Restart Vivaldi completely: close every window, and check the tray and Task Manager for a Vivaldi still running.
 4. What to expect on a new profile:
    - **Islands** form only from links, such as middle-click, Ctrl+click and links that open a new tab. Ctrl+T, typed addresses and the start page never make islands, as in Opera.
@@ -86,7 +88,7 @@ It takes about a second, writes nothing when everything is current, shows no win
 
 ### Copy from Opera
 
-`install.cmd` offers this, and `install.ps1 -FromOpera` does it directly. Opera is only read, never changed.
+`install.cmd` offers this, and `install.cmd -FromOpera` does it directly. Opera is only read, never changed.
 
 | Copied | Not copied |
 |---|---|
@@ -114,7 +116,7 @@ This downloads the current official Vivaldi, checks its signature, installs it s
 ## Uninstall and undo
 
 ```powershell
-.\install.ps1 -Uninstall
+.\install.cmd -Uninstall
 ```
 
 This restores `window.html` and removes the files and scheduled task. Settings stay changed. To restore those as well, **before uninstalling**:
